@@ -1,0 +1,54 @@
+services:
+  django:
+    build: .
+    volumes:
+    - .:/djangodockerdemo
+    working_dir: /djangodockerdemo
+    command: gunicorn projectname.wsgi:application --bind 0.0.0.0:8000 # not asgi not async
+    restart: unless-stopped
+    networks:
+      - webnet
+        
+  celery:
+    build: .
+    command: celery -A projectname worker --loglevel=info
+    volumes:
+      - .:/djangodockerdemo
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+    networks:
+      - webnet
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+    networks:
+      - webnet
+
+  caddy:
+    image: caddy:latest
+    ports:
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./static:/static
+      - caddy_data:/data
+    depends_on:
+      - django
+    restart: unless-stopped
+    networks:
+      - webnet
+
+networks:
+  webnet:
+
+volumes:
+  rabbitmq_data:
+  caddy_data:
+  caddy_config:

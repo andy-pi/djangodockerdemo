@@ -1,0 +1,21 @@
+:80 {
+    reverse_proxy django:8000
+
+    log {
+        output stdout
+        format json
+    }
+
+    encode gzip
+
+    handle_path /static/* {
+        root * /static
+        file_server
+    }
+
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+    }
+}

@@ -1,0 +1,89 @@
+---
+- hosts: all
+  remote_user: root
+  become: yes
+  vars:
+    project_root: /app
+    domains: example.com,www.example.com
+
+  tasks:
+
+    - name: Add Docker GPG key
+      apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+
+    - name: Add Docker repository
+      apt_repository:
+        repo: "deb [arch=arm64] https://download.docker.com/linux/ubuntu focal stable"
+        state: present
+
+    - name: Install required system packages
+      apt:
+        name: "{{ item }}"
+        state: latest
+        update_cache: no
+      loop:
+        - apt-transport-https
+        - ca-certificates
+        - curl
+        - software-properties-common
+        - docker-compose
+        - docker-ce
+
+    - name: Set default firewall policy to deny all
+      become: True
+      ufw: direction=incoming policy=deny
+      tags: firewall
+
+    - name: enable SSH in firewall
+      ufw: rule=allow port=22
+      become: true
+
+    - name: enable HTTP connections for web server
+      ufw: rule=allow port=80
+      become: true
+
+    - name: enable HTTPS connections for web server
+      ufw: rule=allow port=443
+      become: true
+      
+    - name: enable firewall
+      ufw: state=enabled
+      become: true
+
+    - name: Create /app directory
+      file:
+        path: "{{ project_root }}"
+        state: directory
+
+    - name: Copy all project files (note this will obliterate databases)
+      synchronize:
+        src: .
+        dest: "{{ project_root }}/"
+        delete: yes
+        recursive: yes
+
+    - name: Set DEBUG to False in .env
+      lineinfile:
+        path: "{{ project_root }}/exampleprojectname/.env"
+        regexp: '^DEBUG='
+        line: 'DEBUG=False'
+        state: present
+
+    - name: Start Docker daemon
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Docker Compose Down (needs to restart!)
+      command: docker compose down
+      args:
+        chdir: "{{ project_root }}/exampleprojectname/"
+    
+
+    - name: Start Docker Compose services
+      command: docker compose -f docker-compose.yml up -d --build
+      args:
+        chdir: "{{ project_root }}/exampleprojectname/"
